@@ -17,6 +17,7 @@ from VAE_mixins import (
     _AdversarialMixin,
     _AdversarialEntropyMixin,
     _ClassificationMixin,
+    _CovariateMixin,
     _CSVAENAMixin,
     _DoubleLossMixin,
     _DIVAMixin, 
@@ -113,7 +114,7 @@ class _ZINBReconMixin:
 
 
 
-class NBVAE(_NBReconMixin, VAE, _ScBaseMixin):
+class NBVAE(_NBReconMixin, _CovariateMixin, VAE, _ScBaseMixin):
 
     def __init__(
         self,
@@ -123,11 +124,25 @@ class NBVAE(_NBReconMixin, VAE, _ScBaseMixin):
         latent_dim: int = 10,
         recon_weight: float = 1.0,
         kl_weight: float = 1.0,
+        covariate_dim: int = 0,
+        linear_decoder: bool = False,
     ):
         VAE.__init__(self, in_dim, hidden_dim, num_layers, latent_dim, recon_weight, kl_weight)
+        _CovariateMixin.__init__(self, covariate_dim, covariate_arg_index=1)
         _ScBaseMixin.__init__(self)
+        decoder_hidden_dims = [hidden_dim] * num_layers
+        decoder_bias = True
+
+        if linear_decoder:
+            decoder_hidden_dims = []
+            decoder_bias = False
         
-        self.decoder = NBMLP(self.latent_dim, [hidden_dim] * num_layers, self.in_dim)
+        self.decoder = NBMLP(
+            self.latent_dim + self.covariate_dim,
+            decoder_hidden_dims,
+            self.in_dim,
+            bias=decoder_bias,
+        )
 
     def model(self, *args):
         x = self._get_input_args(*args)
@@ -152,10 +167,33 @@ class ZINBVAE(_ZINBReconMixin, NBVAE):
         latent_dim: int = 10,
         recon_weight: float = 1.0,
         kl_weight: float = 1.0,
+        covariate_dim: int = 0,
+        linear_decoder: bool = False,
     ):
-        NBVAE.__init__(self, in_dim, hidden_dim, num_layers, latent_dim, recon_weight, kl_weight)
+        NBVAE.__init__(
+            self,
+            in_dim,
+            hidden_dim,
+            num_layers,
+            latent_dim,
+            recon_weight,
+            kl_weight,
+            covariate_dim,
+            linear_decoder,
+        )
+        decoder_hidden_dims = [hidden_dim] * num_layers
+        decoder_bias = True
+
+        if linear_decoder:
+            decoder_hidden_dims = []
+            decoder_bias = False
         
-        self.decoder = ZINBMLP(self.latent_dim, [hidden_dim] * num_layers, self.in_dim)
+        self.decoder = ZINBMLP(
+            self.latent_dim + self.covariate_dim,
+            decoder_hidden_dims,
+            self.in_dim,
+            bias=decoder_bias,
+        )
 
 
 
@@ -674,7 +712,7 @@ class ZINBCCVAE(_ZINBReconMixin, NBCCVAE):
 
 
 # TODO: Make this and the ZINB version shorter somehow by integrating ReconMixins
-class NBDLVAE(DLVAE, _ScBaseMixin):
+class NBDLVAE(_CovariateMixin, DLVAE, _ScBaseMixin):
 
     def __init__(
         self,
@@ -691,20 +729,31 @@ class NBDLVAE(DLVAE, _ScBaseMixin):
         adversarial_weight: float = 1.0,
         classifier_layers: int = 1,
         learnable_prior: bool = False,
+        covariate_dim: int = 0,
+        linear_decoder: bool = False,
     ):
         DLVAE.__init__(self, in_dim, label_dims, hidden_dim, num_layers, latent_dim, w_dim, recon_weight, recon_weight_z, z_kl_weight, w_kl_weight, adversarial_weight, classifier_layers, learnable_prior)
+        _CovariateMixin.__init__(self, covariate_dim, covariate_arg_index=2)
 
         _ScBaseMixin.__init__(self)
+        decoder_hidden_dims = [hidden_dim] * num_layers
+        decoder_bias = True
+
+        if linear_decoder:
+            decoder_hidden_dims = []
+            decoder_bias = False
      
         self.decoder = NBMLP(
-            self.w_dim + self.latent_dim,
-            [hidden_dim] * num_layers,
+            self.w_dim + self.latent_dim + self.covariate_dim,
+            decoder_hidden_dims,
             self.in_dim,
+            bias=decoder_bias,
         )
         self.decoder_z = NBMLP(
-            self.latent_dim,
-            [hidden_dim] * num_layers,
+            self.latent_dim + self.covariate_dim,
+            decoder_hidden_dims,
             self.in_dim,
+            bias=decoder_bias,
         )
 
     
@@ -796,19 +845,46 @@ class ZINBDLVAE(NBDLVAE):
         adversarial_weight: float = 1.0,
         classifier_layers: int = 1,
         learnable_prior: bool = False,
+        covariate_dim: int = 0,
+        linear_decoder: bool = False,
     ):
-        NBDLVAE.__init__(self, in_dim, label_dims, hidden_dim, num_layers, latent_dim, w_dim, recon_weight, recon_weight_z, z_kl_weight, w_kl_weight, adversarial_weight, classifier_layers, learnable_prior)
+        NBDLVAE.__init__(
+            self,
+            in_dim,
+            label_dims,
+            hidden_dim,
+            num_layers,
+            latent_dim,
+            w_dim,
+            recon_weight,
+            recon_weight_z,
+            z_kl_weight,
+            w_kl_weight,
+            adversarial_weight,
+            classifier_layers,
+            learnable_prior,
+            covariate_dim,
+            linear_decoder,
+        )
+        decoder_hidden_dims = [hidden_dim] * num_layers
+        decoder_bias = True
+
+        if linear_decoder:
+            decoder_hidden_dims = []
+            decoder_bias = False
 
      
         self.decoder = ZINBMLP(
-            self.w_dim + self.latent_dim,
-            [hidden_dim] * num_layers,
+            self.w_dim + self.latent_dim + self.covariate_dim,
+            decoder_hidden_dims,
             self.in_dim,
+            bias=decoder_bias,
         )
         self.decoder_z = ZINBMLP(
-            self.latent_dim,
-            [hidden_dim] * num_layers,
+            self.latent_dim + self.covariate_dim,
+            decoder_hidden_dims,
             self.in_dim,
+            bias=decoder_bias,
         )
 
 
