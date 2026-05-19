@@ -56,6 +56,56 @@ class _ModelMixin:
             pyro.get_param_store().load(path + "_pyro.pth", map_location=map_location)
 
 
+class _CovariateMixin:
+    """Batch / covariate handling for VAE-style models.
+
+    Parameters
+    ----------
+    covariate_dim : `int`
+        Dimension of the user-provided decoder covariates.
+        For categorical batch correction, pass one-hot encoded batch indicators and set this to the number of batches. 
+        Scalar batch codes are accepted when `covariate_dim=1`, but are treated as continuous / ordinal covariates.
+
+    covariate_arg_index: `int`
+        The index of the covariate argument s in the model input. For VAE, (x, s) index is 1. For DLVAE, (x, y, s) index is 2.
+    """
+
+    def __init__(
+        self,
+        covariate_dim: int = 0,
+        covariate_arg_index: int | None = None,
+    ):
+        self.covariate_dim = covariate_dim
+        self._covariate_arg_index = covariate_arg_index
+
+    def _get_covariate_args(self, *args):
+        if self.covariate_dim == 0:
+            return None
+
+        if self._covariate_arg_index is None or len(args) <= self._covariate_arg_index:
+            raise ValueError(
+                f"Expected covariates at positional argument {self._covariate_arg_index}; "
+                f"received {len(args)} positional arguments."
+            )
+
+        covariates = args[self._covariate_arg_index]
+        if covariates.shape[-1] != self.covariate_dim:
+            raise ValueError(
+                f"Expected covariates with last dimension {self.covariate_dim}, "
+                f"received {covariates.shape[-1]}."
+            )
+
+        return covariates
+
+    def _get_latent_args(self, z, *args):
+        covariates = self._get_covariate_args(*args)
+        if covariates is None:
+            return z
+
+        covariates = covariates.to(device=z.device, dtype=z.dtype)
+        return torch.concatenate((z, covariates), dim=-1)
+
+
 class _VAEMixin(_ModelMixin):
     """Includes shared capabilities for VAE based models.
 
